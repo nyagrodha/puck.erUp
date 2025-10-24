@@ -1,9 +1,207 @@
+<!DOCTYPE html>
 <html>
- <head>
- </head>
- <body>
+<head>
+  <title>Puck.js Eddystone Beacon Controller</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 600px;
+      margin: 50px auto;
+      padding: 20px;
+      background-color: #f5f5f5;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #333;
+      margin-bottom: 10px;
+    }
+    .subtitle {
+      color: #666;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+    .form-group {
+      margin-bottom: 20px;
+    }
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: bold;
+      color: #333;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      box-sizing: border-box;
+      font-size: 14px;
+    }
+    .hint {
+      font-size: 12px;
+      color: #666;
+      margin-top: 5px;
+    }
+    button {
+      padding: 12px 24px;
+      margin: 5px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: bold;
+      transition: background-color 0.3s;
+    }
+    .start-btn {
+      background-color: #4CAF50;
+      color: white;
+    }
+    .start-btn:hover {
+      background-color: #45a049;
+    }
+    .stop-btn {
+      background-color: #f44336;
+      color: white;
+    }
+    .stop-btn:hover {
+      background-color: #da190b;
+    }
+    .status {
+      margin-top: 20px;
+      padding: 15px;
+      border-radius: 5px;
+      display: none;
+    }
+    .status.success {
+      background-color: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    .status.error {
+      background-color: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    .info-box {
+      background-color: #e7f3ff;
+      border-left: 4px solid #2196F3;
+      padding: 15px;
+      margin-bottom: 20px;
+      border-radius: 3px;
+    }
+    .info-box h3 {
+      margin-top: 0;
+      color: #1976D2;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Puck.js Eddystone Beacon</h1>
+    <p class="subtitle">Configure your Puck.js as an Eddystone URL beacon</p>
+
+    <div class="info-box">
+      <h3>Before You Start:</h3>
+      <p>Eddystone beacons have limited space for URLs. Please shorten your URL first:</p>
+      <ol>
+        <li>Go to <a href="https://tinyurl.com" target="_blank">TinyURL.com</a> or <a href="https://bitly.com" target="_blank">Bitly.com</a></li>
+        <li>Shorten <strong>https://aformulationoftruth.com</strong></li>
+        <li>Paste the shortened URL below (e.g., https://tinyurl.com/abc123)</li>
+      </ol>
+    </div>
+
+    <div class="form-group">
+      <label for="beaconUrl">Shortened URL:</label>
+      <input type="text" id="beaconUrl" placeholder="https://tinyurl.com/..." value="https://goo.gl/truth">
+      <div class="hint">Enter a shortened URL (max ~18 characters recommended)</div>
+    </div>
+
+    <div>
+      <button class="start-btn" onclick="startBeacon()">Start Beacon</button>
+      <button class="stop-btn" onclick="stopBeacon()">Stop Beacon</button>
+    </div>
+
+    <div id="status" class="status"></div>
+  </div>
+
   <script src="https://www.puck-js.com/puck.js"></script>
-  <button onclick="Puck.write('LED3.set();\n');">Turn On</button>
-  <button onclick="Puck.write('LED3.reset();\n');">Turn Off</button>
- </body>
+  <script>
+    function showStatus(message, isSuccess) {
+      const statusDiv = document.getElementById('status');
+      statusDiv.textContent = message;
+      statusDiv.className = 'status ' + (isSuccess ? 'success' : 'error');
+      statusDiv.style.display = 'block';
+
+      setTimeout(() => {
+        statusDiv.style.display = 'none';
+      }, 5000);
+    }
+
+    function startBeacon() {
+      const url = document.getElementById('beaconUrl').value.trim();
+
+      if (!url) {
+        showStatus('Please enter a URL first!', false);
+        return;
+      }
+
+      if (url.length > 18) {
+        showStatus('Warning: URL might be too long for Eddystone. Try a shorter URL.', false);
+      }
+
+      // Code to configure Puck.js as Eddystone beacon with LED flashing
+      const code = `
+// Stop any existing intervals
+clearInterval();
+
+// Configure Eddystone beacon
+NRF.setAdvertising(require("ble_eddystone").get({
+  url: "${url}"
+}), {interval: 100});
+
+// Flash blue LED (LED1) while advertising
+var ledState = false;
+setInterval(function() {
+  ledState = !ledState;
+  LED1.write(ledState);
+}, 500);
+
+// Success indicator: quick double blink on LED2 (red)
+LED2.set();
+setTimeout(function() { LED2.reset(); }, 100);
+setTimeout(function() { LED2.set(); }, 200);
+setTimeout(function() { LED2.reset(); }, 300);
+`;
+
+      Puck.write(code, function() {
+        showStatus('Beacon started! Blue LED should be flashing. Broadcasting: ' + url, true);
+      });
+    }
+
+    function stopBeacon() {
+      // Code to stop beacon and LED
+      const code = `
+// Clear all intervals (stops LED flashing)
+clearInterval();
+
+// Turn off all LEDs
+LED1.reset();
+LED2.reset();
+LED3.reset();
+
+// Stop advertising (return to normal mode)
+NRF.setAdvertising({});
+`;
+
+      Puck.write(code, function() {
+        showStatus('Beacon stopped. All LEDs off.', true);
+      });
+    }
+  </script>
+</body>
 </html>
